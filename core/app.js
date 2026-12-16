@@ -1,6 +1,6 @@
 /* ============================================================
    V7 · App — registro de módulos, almacenamiento por módulo,
-   navegación (HOY · HÁBITOS · CUERPO · PLATA · DATOS) y utilidades.
+   navegación (HOY · HÁBITOS · CUERPO · PLATA · AGENDA + ⚙) y utilidades.
    Se carga DESPUÉS de core/core.js y ANTES de los módulos.
    Los módulos llaman App.register({...}); index.html llama App.boot().
    Contrato completo: CONTRATO_MODULOS.md
@@ -118,16 +118,44 @@ const ICONS = {
   plata: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><circle cx="12" cy="12.5" r="2.5"/><path d="M6 9.5h.01M18 15.5h.01"/></svg>',
   datos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="12"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="9"/></svg>'
 };
+// V8.1 · menú nuevo: HOY · HÁBITOS · CUERPO · PLATA · AGENDA, y ⚙ CONFIGURACIÓN arriba.
 // vistas principales de la barra inferior (móvil) y lateral (escritorio)
 const MAIN_TABS = [
   { view: 'hoy', label: 'HOY' },
   { view: 'habitos', label: 'HÁBITOS' },
   { view: 'cuerpo', label: 'CUERPO' },
   { view: 'plata', label: 'PLATA' },
-  { view: 'datos', label: 'DATOS' }
+  { view: 'agenda', label: 'AGENDA' }
 ];
-// vistas antiguas que en la barra inferior se agrupan bajo DATOS
-const UNDER_DATOS = ['datos', 'mas', 'estadisticas', 'calendario', 'tareas', 'ajustes', 'resumen'];
+ICONS.agenda = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="1"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>';
+ICONS.config = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>';
+// Grupos: una pestaña principal con pestañas internas que muestran secciones que ya existían.
+// 'real' es la sección (view-<real>) que se muestra; puede depender de si es celular.
+const isMob = () => window.matchMedia('(max-width: 720px)').matches;
+const GROUPS = {
+  habitos: [
+    // en el celular el resumen es la lista de hoy + semana; en el computador, los KPI + la tabla
+    { id: 'resumen', label: 'RESUMEN', real: () => isMob() ? 'habitos' : 'resumen' },
+    { id: 'estadisticas', label: 'ESTADÍSTICAS' }
+  ],
+  agenda: [
+    { id: 'calendario', label: 'CALENDARIO' },
+    { id: 'tareas', label: 'TAREAS' }
+  ],
+  config: [
+    { id: 'ajustes', label: 'AJUSTES' },
+    { id: 'gestion', label: 'MIS HÁBITOS' },
+    { id: 'datos', label: 'DATOS · CLAUDE' }
+  ]
+};
+const GROUP_TITLES = { habitos: 'HÁBITOS', agenda: 'AGENDA', config: 'CONFIGURACIÓN' };
+const realOf = it => (it.real ? it.real() : it.id);
+let currentGroup = null;
+// a qué grupo y pestaña pertenece una vista "real" (p. ej. 'tareas' → agenda/tareas)
+function groupOfReal(view) {
+  for (const g in GROUPS) for (const it of GROUPS[g]) if (it.id === view || realOf(it) === view) return { g, it };
+  return null;
+}
 
 function ensureSection(id) {
   let sec = document.getElementById('view-' + id);
@@ -148,45 +176,53 @@ function buildNav() {
       `<button class="bn-item" data-view="${t.view}" onclick="App.go('${t.view}')">${ICONS[t.view] || ''}<span>${t.label}</span></button>`
     ).join('');
   }
-  // Barra lateral (escritorio): HOY arriba; CUERPO/PLATA/DATOS después de HÁBITOS
+  // Barra lateral (escritorio): las mismas 5 pestañas + configuración
   const nav = document.getElementById('nav');
-  if (nav && !nav.querySelector('[data-view="hoy"]')) {
-    const mk = (v, label) => {
-      const d = document.createElement('div');
-      d.className = 'nav-item'; d.dataset.view = v;
-      d.innerHTML = `${ICONS[v]}<span>${label}</span>`;
-      return d;
-    };
-    nav.insertBefore(mk('hoy', 'HOY'), nav.firstChild);
-    const hab = nav.querySelector('[data-view="habitos"]');
-    const after = hab ? hab.nextSibling : null;
-    nav.insertBefore(mk('cuerpo', 'CUERPO'), after);
-    nav.insertBefore(mk('plata', 'PLATA'), after);
-    nav.insertBefore(mk('datos', 'DATOS'), after);
+  if (nav) {
+    nav.innerHTML = MAIN_TABS.concat([{ view: 'config', label: 'CONFIGURACIÓN' }]).map(t =>
+      `<div class="nav-item" data-view="${t.view}">${ICONS[t.view] || ''}<span>${t.label}</span></div>`).join('');
+  }
+  // ⚙ arriba a la derecha (celular y computador)
+  const host = document.querySelector('.top-bar .status-area') || document.querySelector('.top-bar');
+  if (host && !document.getElementById('v8Gear')) {
+    const g = document.createElement('button');
+    g.id = 'v8Gear'; g.className = 'v8-gear'; g.setAttribute('aria-label', 'Configuración');
+    g.innerHTML = ICONS.config; g.onclick = () => go('config');
+    host.insertBefore(g, host.firstChild);
   }
 }
+// La gestión de hábitos (antes en HÁBITOS en el computador) pasa a su propia sección dentro de ⚙
+function buildGestion() {
+  if (document.getElementById('view-gestion')) return;
+  const src = document.querySelector('#view-habitos .desktop-only');
+  const sec = ensureSection('gestion');
+  sec.classList.remove('v7-view');
+  if (src) { src.classList.remove('desktop-only'); sec.appendChild(src); }
+}
 
-// En móvil, Tareas/Calendario/Estadísticas/Ajustes viven dentro de DATOS: botón para volver
-const SUB_DATOS = ['tareas', 'calendario', 'estadisticas', 'ajustes'];
-function ensureBackButton(view) {
-  if (!SUB_DATOS.includes(view)) return;
-  const sec = document.getElementById('view-' + view);
-  if (!sec || sec.querySelector('.v7-back')) return;
-  const b = document.createElement('button');
-  b.className = 'm-btn small ghost v7-back'; b.textContent = '‹ DATOS';
-  b.onclick = () => go('datos');
-  sec.insertBefore(b, sec.firstChild);
+// Pestañas internas de un grupo, arriba de la sección que se está mostrando
+function groupTabs(view) {
+  document.querySelectorAll('.v8-gtabs').forEach(x => x.remove());
+  const f = groupOfReal(view);
+  currentGroup = f ? f.g : null;
+  if (!f) return;
+  const sec = document.getElementById('view-' + view); if (!sec) return;
+  const bar = document.createElement('div');
+  bar.className = 'v8-gtabs';
+  bar.innerHTML = `<h2 class="section-title v8-gtitle">${esc(GROUP_TITLES[f.g])}</h2>
+    <div class="m-tabs" role="tablist">${GROUPS[f.g].map(it =>
+      `<button role="tab" class="m-tab${it === f.it ? ' on' : ''}" aria-selected="${it === f.it}" onclick="App.go('${f.g}/${it.id}')">${esc(it.label)}</button>`).join('')}</div>`;
+  sec.insertBefore(bar, sec.firstChild);
+  sec.classList.add('v8-in-group');
 }
 
 // Llamado por switchView() de core.js al final
 function afterSwitch(view) {
-  ensureBackButton(view);
-  document.querySelectorAll('.bn-item').forEach(el => {
-    const v = el.dataset.view;
-    const active = v === view || (v === 'datos' && UNDER_DATOS.includes(view));
-    el.classList.toggle('active', active);
-  });
+  const f = groupOfReal(view), tab = f ? f.g : view;
+  document.querySelectorAll('.bn-item, .nav-item').forEach(el => el.classList.toggle('active', el.dataset.view === tab));
+  const gear = document.getElementById('v8Gear'); if (gear) gear.classList.toggle('on', tab === 'config');
   renderView(view);
+  groupTabs(view);
 }
 
 // go('cuerpo') · go('cuerpo/piel') · go('habitos')
@@ -194,6 +230,32 @@ function go(target) {
   const [view, sub] = String(target).split('/');
   if (sub) currentSub[view] = sub;
   if (typeof switchView === 'function') switchView(view);
+}
+// switchView('agenda') o switchView('tareas') → la sección real, recordando la pestaña del grupo
+function resolveView(view) {
+  if (GROUPS[view]) {
+    const list = GROUPS[view];
+    const it = list.find(x => x.id === currentSub[view]) || list[0];
+    currentSub[view] = it.id;
+    return realOf(it);
+  }
+  if (view === 'datos' || view === 'mas') { currentSub.config = 'datos'; return 'datos'; }
+  const f = groupOfReal(view);
+  if (f) { currentSub[f.g] = f.it.id; return realOf(f.it); }
+  return view;
+}
+function wrapSwitchView() {
+  const orig = window.switchView;
+  if (typeof orig !== 'function' || orig._v8) return;
+  const w = function (view) { return orig.call(this, resolveView(view)); };
+  w._v8 = true;
+  window.switchView = w;
+  // al girar o cambiar el tamaño, HÁBITOS › RESUMEN cambia entre la versión celular y la de escritorio
+  let wasMob = isMob();
+  window.addEventListener('resize', () => {
+    const m = isMob(); if (m === wasMob) return; wasMob = m;
+    if (currentGroup) w(currentGroup);
+  });
 }
 
 /* ---------------- render ---------------- */
@@ -226,6 +288,7 @@ function renderParent(view) {
 function refreshVisible() {
   if (!booted) return;
   renderView(state.view);
+  if (!document.querySelector('#view-' + state.view + ' > .v8-gtabs')) groupTabs(state.view);
 }
 
 // Tarjetas que los módulos ofrecen para HOY: [{order, html}] — los enlaces
@@ -258,6 +321,8 @@ function register(m) {
 
 function boot() {
   buildNav();
+  buildGestion();
+  wrapSwitchView();
   // datos de cada módulo ANTES de init() para que Milo y HOY los vean
   mods.forEach(loadModule);
   Object.keys(subviews).forEach(ensureSection);

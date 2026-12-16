@@ -462,8 +462,9 @@ class Player {
       if (this.dashT <= 0) { this.vx = this.dashDir * SPEED * .55; this.puff(this.x, this.y - 40, 18, 0, -30, .3); }
     } else if (canAct) {
       /* ---- movimiento horizontal ---- */
-      const moving = !lock && !this.ducking;
-      const target = moving ? dirx * SPEED : 0;
+      // V8.1 · agachado también camina (más lento): abajo + lado
+      const moving = !lock;
+      const target = moving ? dirx * SPEED * (this.ducking ? .45 : 1) : 0;
       const acc = this.onGround ? 5200 : 3400;
       if (this.vx < target) this.vx = Math.min(target, this.vx + acc * dt); else if (this.vx > target) this.vx = Math.max(target, this.vx - acc * dt);
     } else {

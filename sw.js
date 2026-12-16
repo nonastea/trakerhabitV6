@@ -8,7 +8,7 @@
    - Nunca cachea la nube (GitHub/Gist, JSONBin), el dólar ni el clima
    ============================================================ */
 
-const CACHE_VERSION = 'habitos-v8-5';
+const CACHE_VERSION = 'habitos-v8-9';
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -43,7 +43,7 @@ const SHELL_FILES = [
   './modules/plata/plata.css',
   './modules/datos/datos.js',
   './modules/datos/datos.css',
-  './data/piel-historial.json',
+  './modules/avisos/avisos.js',
   './game2/core.js',
   './game2/audio.js',
   './game2/player.js',
@@ -141,4 +141,13 @@ self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
     self.skipWaiting();
   }
+});
+
+// V8.1 · tocar el aviso "Mañana tienes…" abre (o enfoca) la app
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
+    for (const c of list) { if ('focus' in c) return c.focus(); }
+    return self.clients.openWindow('./');
+  }));
 });

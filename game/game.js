@@ -270,7 +270,7 @@ function registroPorDia() {
         }
       });
       Object.keys(nuevos).forEach(function (ek) { mejor[ek] = Math.max(mejor[ek] || 0, nuevos[ek]); });
-      if (conKg) diaSesion[s.fecha] = 1;
+      if (conKg || (s.tipo === 'otro' && s.texto)) diaSesion[s.fecha] = 1;   // V8.1: "Otro" (texto libre) también cuenta como sesión
     });
     Object.keys(diaSesion).forEach(function (k) { suma(k, X.gymSesion); });
     Object.keys(recDia).forEach(function (k) { suma(k, Math.min(X.gymRecordMaxDia, recDia[k] * X.gymRecord)); });

@@ -337,55 +337,13 @@ function cardGasto() {
 }
 
 /* ---------------- vista ---------------- */
-const CHEV = '<svg class="mas-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="9 6 15 12 9 18"/></svg>';
-const ICO = {
-  estadisticas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="20" x2="6" y2="12"/><line x1="12" y1="20" x2="12" y2="5"/><line x1="18" y1="20" x2="18" y2="9"/></svg>',
-  calendario: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
-  tareas: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>',
-  ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>'
-};
-const MAS = [
-  ['estadisticas', 'ESTADÍSTICAS', 'Estadísticas por hábito'],
-  ['ajustes', 'AJUSTES', 'Tema, nube, categorías, respaldo']
-];
-
-// Tareas y Calendario van arriba, con lo que tienen hoy (no escondidos al fondo)
-function organizarBlock() {
-  const order = { urgent: 0, important: 1, trivial: 2 };
-  const ts = (state.tasks || []).slice().sort((a, b) => (order[a.priority] ?? 2) - (order[b.priority] ?? 2));
-  const urg = ts.filter(t => t.priority === 'urgent').length;
-  const hoyK = U().todayKey();
-  const ev = (state.events || []).filter(e => e.date >= hoyK)
-    .sort((a, b) => (a.date + (a.time || '99')) < (b.date + (b.time || '99')) ? -1 : 1);
-  const evHoy = ev.filter(e => e.date === hoyK).length;
-  const prox = ev[0];
-  const fmtF = k => { const [y, m, d] = k.split('-'); return k === hoyK ? 'hoy' : d + '/' + m; };
-  return `
-    <div>
-      <div class="m-label" style="margin:2px 0 8px">Organizar</div>
-      <div class="m-grid2">
-        <button class="m-card datos-org" data-mas="tareas">
-          <span class="m-label hi">Tareas</span>
-          <span class="m-big">${ts.length}</span>
-          <span class="m-sub">${ts.length ? (urg ? urg + ' urgente' + (urg > 1 ? 's' : '') + ' · ' : '') + esc(ts[0].text) : 'Sin pendientes'}</span>
-        </button>
-        <button class="m-card datos-org" data-mas="calendario">
-          <span class="m-label hi">Calendario</span>
-          <span class="m-big">${evHoy}<small class="m-sub" style="font-size:12px"> hoy</small></span>
-          <span class="m-sub">${prox ? 'Próximo: ' + esc(prox.text) + ' · ' + fmtF(prox.date) + (prox.time ? ' ' + esc(prox.time) : '') : 'Sin eventos próximos'}</span>
-        </button>
-      </div>
-    </div>`;
-}
-
+// V8.1 · DATOS ya no es pestaña: vive en ⚙ CONFIGURACIÓN › DATOS · CLAUDE (Tareas y Calendario están en AGENDA)
 function render(el) {
   const ult = state.datos && state.datos.ultimaExport;
   const seg = [['30', 'ÚLTIMOS 30 DÍAS'], ['90', '90 DÍAS'], ['todo', 'TODO']]
     .map(([v, l]) => `<button class="${rango === v ? 'on' : ''}" data-rango="${v}" aria-pressed="${rango === v}">${l}</button>`).join('');
   el.innerHTML = `
-    <div class="section-title-row"><h2 class="section-title">DATOS</h2></div>
     <div class="m-stack">
-      ${safe(organizarBlock)}
       <div class="m-card ok">
         <div class="m-label hi">Exportar para Claude</div>
         <div class="m-sub">Junta hábitos, tareas, piel, gym y plata en un paquete que Claude entiende sin preguntarte nada.</div>
@@ -402,11 +360,6 @@ function render(el) {
         <div class="m-cols datos-cruces">${safe(cardPantalla)}${safe(cardSueno)}${safe(cardHabitos)}${safe(cardGasto)}</div>
       </div>
 
-      <div>
-        <div class="m-label" style="margin:2px 0 0">Más</div>
-        <div class="mas-list">${MAS.map(([v, n, d]) =>
-          `<button class="mas-item" data-mas="${v}">${ICO[v]}<div class="mas-info"><div class="mas-name">${n}</div><div class="mas-desc">${esc(d)}</div></div>${CHEV}</button>`).join('')}</div>
-      </div>
     </div>`;
   el.onclick = onClick;
 }
@@ -416,7 +369,6 @@ function onClick(e) {
   const t = e.target.closest('button'); if (!t) return;
   if (t.dataset.rango) { rango = t.dataset.rango; App.refresh(); return; }
   if (t.dataset.toggle) { if (t.dataset.toggle === 'sueno') showSueno = !showSueno; else showPicor = !showPicor; App.refresh(); return; }
-  if (t.dataset.mas) { switchView(t.dataset.mas); return; }
   if (t.dataset.act === 'copy') doCopy();
   else if (t.dataset.act === 'json') doJSON();
   else if (t.dataset.act === 'csv') doCSV();

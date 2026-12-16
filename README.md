@@ -1,6 +1,6 @@
 # TRACKEADOR_HABITOS_V8
 
-V6 + modo juego Milo + cuatro áreas nuevas en una sola app: **HOY · HÁBITOS · CUERPO (piel, entreno, medidas, semana) · PLATA · DATOS**.
+V6 + modo juego Milo en una sola app. Menú (V8.1): **HOY · HÁBITOS (resumen, estadísticas) · CUERPO (piel, entreno, medidas) · PLATA · AGENDA (calendario, tareas)** y ⚙ **CONFIGURACIÓN** arriba (ajustes, mis hábitos, datos y exportar para Claude).
 
 ## Estructura (una carpeta por área)
 

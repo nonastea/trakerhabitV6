@@ -1800,7 +1800,7 @@ function isMobile() { return window.matchMedia('(max-width: 720px)').matches; }
 
 function switchView(view) {
   // En mobile la vista "resumen" no existe → redirigir a habitos
-  if (isMobile() && view === 'resumen') view = 'hoy';
+  if (isMobile() && view === 'resumen') view = 'habitos';   // V8.1: en celular el resumen es la vista móvil de hábitos
   state.view = view;
   document.querySelectorAll('.nav-item').forEach(el => {
     el.classList.toggle('active', el.dataset.view === view);
@@ -1831,13 +1831,13 @@ document.getElementById('nav').addEventListener('click', e => {
 function updateFabVisibility(view) {
   const fab = document.getElementById('fab');
   if (!fab) return;
-  const showFor = ['habitos', 'calendario', 'tareas'];
+  const showFor = ['habitos', 'gestion', 'calendario', 'tareas'];
   fab.classList.toggle('hidden', !showFor.includes(view));
 }
 
 function fabAction() {
   const v = state.view;
-  if (v === 'habitos') openHabitModal();
+  if (v === 'habitos' || v === 'gestion') openHabitModal();
   else if (v === 'calendario') openEventModal();
   else if (v === 'tareas') {
     // Foco en el input de nueva tarea
@@ -2145,7 +2145,7 @@ function init() {
   switchView('hoy');
   // V6.2 — re-ajustar nav si cambia el tamaño de la ventana (rotación, redimensionar)
   window.addEventListener('resize', () => {
-    if (isMobile() && state.view === 'resumen') switchView('hoy');
+    // V8.1: app.js reacomoda HÁBITOS › RESUMEN al cambiar entre celular y computador
     updateFabVisibility(state.view);
   });
   // V6.2 — header colapsable al hacer scroll en mobile

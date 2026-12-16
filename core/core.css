@@ -1101,6 +1101,9 @@ body {
 }
 .drawer-event .ev-del:hover { color: var(--danger); border-color: var(--danger); }
 .drawer-event .ev-del svg { width: 12px; height: 12px; }
+/* V8.1 · botón 📅 (agregar al Calendario del iPhone) */
+.drawer-event .ev-ics { background: transparent; border: 1px solid var(--cyan-line); width: 34px; height: 34px; cursor: pointer; font-size: 16px; line-height: 1; margin-right: 6px; clip-path: var(--hud-frame-sm); }
+#avisosPermiso { width: 100%; margin-top: 10px; }
 
 .drawer-empty {
   text-align: center;
@@ -2223,6 +2226,10 @@ body.theme-grafiti .pri-badge {
   .modal { padding: 20px 18px; max-height: 90vh; }
   .modal-actions { flex-wrap: wrap; gap: 8px; }
   .drawer { width: 100%; max-width: 100%; padding: 20px 16px calc(24px + env(safe-area-inset-bottom)); }
+  /* V8.1 · la X baja bajo la barra de estado (hora, señal, batería) y se agranda para el dedo */
+  .drawer { padding-top: calc(64px + env(safe-area-inset-top)); }
+  .drawer-close { top: calc(16px + env(safe-area-inset-top)); right: 14px; width: 44px; height: 44px; }
+  .drawer-close svg { width: 20px; height: 20px; }
 
   /* Calendario: celdas más compactas */
   .cal-grid { gap: 3px; }

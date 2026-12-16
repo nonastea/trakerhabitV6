@@ -37,3 +37,22 @@
 .gym-hist-row .m-btn { min-height: 34px; min-width: 40px; padding: 0 8px; }
 .gym-scroll { overflow-x: auto; }
 .gym-chart-wrap text { font-family: var(--font-mono); }
+
+/* 22-oct: varias rutinas + edición de la sesión del día */
+.gym-ex-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.gym-ex-tools .m-btn { flex: 1 1 auto; min-height: 36px; padding: 0 8px; }
+.gym-nota { font-size: 13px; color: var(--text-dim); font-style: italic; }
+.gym-skip { opacity: .55; }
+.gym-skip .gym-ex-name { text-decoration: line-through; }
+.gym-swap { display: flex; flex-direction: column; gap: 8px; border-top: 1px dashed var(--cyan-line); padding-top: 8px; }
+.gym-chg summary { cursor: pointer; color: var(--cyan); font-size: 14px; padding: 6px 0; }
+.gym-plan-row2 { display: grid; grid-template-columns: 110px minmax(0,1fr); gap: 6px; }
+.gym-plan-item { border-bottom: 1px solid var(--cyan-line-soft); padding-bottom: 10px; }
+
+/* V8.1 · acceso rápido a las rutinas (LUN · MIÉ · VIE) */
+.gym-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+.gym-quick-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 64px; padding: 10px; border: 1px solid var(--cyan-line); background: var(--bg-1); color: var(--text); border-radius: 8px; font-family: var(--font-body); text-align: left; cursor: pointer; }
+.gym-quick-btn.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; color: var(--text-bright); }
+.gym-quick-day { font-family: var(--font-mono); font-size: 12px; letter-spacing: .1em; color: var(--cyan); }
+.gym-quick-name { font-size: 13px; line-height: 1.25; }
+.gym-solo { padding: 0 4px; }

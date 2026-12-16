@@ -22,7 +22,6 @@ const LEGACY_LABELS = {
 let sel = null;                       // fecha que se está editando
 let host = null;                      // contenedor actual
 const serieOn = { picor: true, piel: true, sueno: true };
-let importing = false;
 
 /* ---------------- datos ---------------- */
 const D = () => App.data('piel');
@@ -89,25 +88,8 @@ function legacyText(r) {
   return Object.keys(r.legacy).map(k => r.legacy[k]).filter(v => v != null && String(v).trim() !== '').join(' | ');
 }
 
-/* ---------------- importación del historial ---------------- */
-function importar() {
-  if (importing || D().legacyImportado) return;
-  importing = true;
-  fetch('data/piel-historial.json').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-    .then(j => {
-      const src = (j && j.dias) || {};
-      const d = dias();
-      Object.keys(src).forEach(k => {
-        if (d[k]) return;
-        const x = src[k] || {};
-        d[k] = Object.assign(blank(), x, { trat: normTrat(x.trat), ts: x.ts || Date.now() });
-      });
-      D().legacyImportado = true;
-      App.save('piel');
-    })
-    .catch(e => { console.warn('[piel] no se pudo importar el historial (se reintentará)', e && e.message); })
-    .then(() => { importing = false; });
-}
+/* V8.1 · el historial del Excel ya vive en tus datos y en el Gist: la copia desde data/ se quitó.
+   (En un aparato nuevo esa copia podía quedar "más nueva" que el Gist y pisar los check-ins recientes.) */
 
 /* ---------------- tratamiento: alternar ---------------- */
 function toggleTrat(k, drug, slot) {
@@ -153,11 +135,13 @@ function scale(key, min, val) {
 function render(el) {
   host = el;
   const today = U().todayKey();
-  if (!sel || sel > today) sel = today;
+  const maxKey = U().addDaysKey(today, 1);   // V8.1 · se puede adelantar el check-in de mañana la noche anterior
+  if (!sel || sel > maxKey) sel = today;
   const r = getDia(sel) || blank();
   const hs = horasSueno(r), mp = margenPantalla(r);
   const comp = completo(r);
   const esHoy = sel === today;
+  const esManana = sel === maxKey;
 
   const tratRows = DRUGS.map(d => `
     <div class="piel-trat-row">
@@ -190,8 +174,8 @@ function render(el) {
     <div class="m-card">
       <div class="piel-datenav">
         <button type="button" class="m-btn small" data-nav="-1" aria-label="Día anterior">◀</button>
-        <div class="piel-date"><div class="m-label hi">CHECK-IN DE LA MAÑANA</div><div class="m-q">${esc(shortDate(sel))}${esHoy ? ' · hoy' : ''}</div></div>
-        <button type="button" class="m-btn small" data-nav="1" aria-label="Día siguiente" ${esHoy ? 'disabled' : ''}>▶</button>
+        <div class="piel-date"><div class="m-label hi">CHECK-IN DE LA MAÑANA</div><div class="m-q">${esc(shortDate(sel))}${esHoy ? ' · hoy' : (esManana ? ' · mañana' : '')}</div></div>
+        <button type="button" class="m-btn small" data-nav="1" aria-label="Día siguiente" ${esManana ? 'disabled' : ''}>▶</button>
       </div>
       <div id="piel-badge">${comp ? '<div class="m-alert ok">Check-in completo</div>' : '<div class="m-alert">Falta: ' +
         [!isNum(r.picor) ? 'picor' : '', !isNum(r.piel) ? 'piel' : '', !isNum(r.sueno) ? 'sueño' : ''].filter(Boolean).join(', ') + '</div>'}</div>
@@ -200,7 +184,7 @@ function render(el) {
         <div class="m-sub">Cuánto te rascaste o te picó en la noche.</div>${scale('picor', 0, r.picor)}</div>
       <div class="piel-block"><div class="m-label">PIEL · 0–10</div>
         <div class="m-sub">Cómo se ve hoy: rojez, sequedad, inflamación. (Va separado del picor a propósito.)</div>${scale('piel', 0, r.piel)}</div>
-      <div class="piel-block"><div class="m-label">SUEÑO · 1–10</div>
+      <div class="piel-block"><div class="m-label">SUEÑO DE ANOCHE · 1–10</div>
         <div class="m-sub">Qué tan bien dormiste.</div>${scale('sueno', 1, r.sueno)}</div>
 
       <div class="m-grid3 piel-times">
@@ -320,7 +304,7 @@ function wire(el) {
       const p = t.dataset.trat.split('|'); toggleTrat(sel, p[0], p[1]);
     } else if (t.dataset.nav) {
       const n = U().addDaysKey(sel, +t.dataset.nav);
-      if (n > U().todayKey()) return;
+      if (n > U().addDaysKey(U().todayKey(), 1)) return;
       sel = n; render(el);
     } else if (t.hasAttribute('data-fotos')) {
       const r = ensure(sel); r.fotos = !r.fotos; App.save('piel');
@@ -421,7 +405,6 @@ function exportCSV() {
 App.register({
   id: 'piel',
   defaults() { return { v: 1, legacyImportado: false, dias: {} }; },
-  init() { importar(); },
   subviews: [{ parent: 'cuerpo', id: 'piel', label: 'PIEL', order: 1, render }],
   hoyCards, exportData, exportCSV
 });

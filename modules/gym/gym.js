@@ -1,5 +1,5 @@
 /* ============================================================
-   V7 · Módulo GYM — pestañas ENTRENO · MEDIDAS · SEMANA dentro de CUERPO
+   V7 · Módulo GYM — pestañas ENTRENO · MEDIDAS dentro de CUERPO
    Datos: state.gym (ver CONTRATO_MODULOS.md). Sesión terminada = s.fin:true
    ============================================================ */
 (function () {
@@ -16,25 +16,91 @@ const MEAS_EVERY = 28;
 let entDate = null;      // fecha de ENTRENO que se está viendo (null = hoy)
 let selEx = null;        // ejercicio elegido en el gráfico de progreso
 let planEdit = false;
-let weekMon = null;      // lunes de la semana visible en SEMANA
 
 /* ---------------- datos ---------------- */
+// 22-oct: el plan pasa a tener varias RUTINAS (Plan de Josue v2: Día 1/2/3). Mismo id = mismo
+// ejercicio en el gráfico de progreso (p. ej. la sentadilla del Día 1 y del Día 3).
+const E = (id, nombre, series, reps, peso, desc, nota) => ({ id, nombre, series, reps, peso: peso || '', desc: desc || '', nota: nota || '' });
+function rutinasV2() {
+  return [
+    { id: 'r1', nombre: 'DÍA 1 · Empuje + cuádriceps', dia: 1, ejercicios: [
+      E('expl_cajon', 'Explosivo: salto al cajón o balón medicinal', 3, '3-5', '', '60 s', 'Fresco, explosivo, sin fatiga. Zona de pasto.'),
+      E('sentadilla', 'Sentadilla con barra (rack)', 3, '6-8', '~30 kg', '2-3 min', 'Baja profundo: la parte de abajo es donde más crece el cuádriceps.'),
+      E('banca', 'Press banca plano (barra)', 4, '6-8', '40 kg', '2-3 min', 'Baja al pecho controlado, siente el estiramiento abajo.'),
+      E('jalon', 'Jalón al pecho (polea)', 3, '8-12', 'a probar', '2 min', 'Estira completo arriba. Si no hay jalón: dominadas asistidas con banda.'),
+      E('hombro_manc', 'Press hombro con mancuernas', 3, '8-12', '~10-12 kg', '2 min', 'Sentado con respaldo, no arquees la espalda baja.'),
+      E('prensa', 'Prensa o hack', 2, '10-12', 'a probar', '90 s', 'Volumen extra de cuádriceps. Rango completo, baja hondo.'),
+      E('extension', 'Extensión de pierna', 2, '12-15', '45 kg', '60 s', 'Aprieta arriba 1 seg.'),
+      E('curl_ez', 'Curl bíceps con barra EZ', 3, '8-12', '20 kg', '90 s', 'Sin balanceo. Baja del todo: el estiramiento cuenta.'),
+      E('core_plancha', 'Core: plancha o elevación de piernas colgado', 3, '30-45 s / 8-12', '', '45 s', '')
+    ] },
+    { id: 'r2', nombre: 'DÍA 2 · Bisagra/posterior + tracción', dia: 3, ejercicios: [
+      E('kb_swing', 'Explosivo: columpio con kettlebell (KB swing)', 3, '8-10', 'ligero-medio', '60 s', 'Potencia de cadera y glúteo. Zona de pasto.'),
+      E('rumano', 'Peso muerto rumano', 3, '8-10', 'ligero, técnica', '2-3 min', 'Bisagra de cadera, rodillas casi fijas. Busca el estiramiento del isquio. Clave para el cerro.'),
+      E('remo_t', 'Remo en T (o remo sentado en polea)', 3, '8-12', '30 kg', '2 min', 'Estira completo adelante, lleva el codo atrás.'),
+      E('inclinado', 'Press inclinado (mancuernas o máquina)', 3, '8-10', '40 kg', '2 min', 'Baja hasta sentir el pectoral abrirse.'),
+      E('hip_thrust', 'Hip thrust en máquina', 3, '10-12', '40 kg', '90 s', 'Empuje de glúteo, mentón metido.'),
+      E('femoral', 'Curl femoral', 3, '10-15', 'a probar', '90 s', 'Si tu gym no tiene: súmale 1 serie al rumano y haz el nórdico.'),
+      E('nordico', 'Nórdico de isquios', 2, '5-8', 'peso corporal', '90 s', 'Baja lento resistiendo; que alguien te sujete los tobillos.'),
+      E('rompecraneos', 'Rompecráneos (tríceps)', 3, '10-12', '15 kg', '90 s', 'Codos quietos, baja detrás de la frente.'),
+      E('pantorrillas', 'Pantorrillas (Super Squat)', 4, '10-15', '70 kg', '60 s', 'Pausa 2 seg abajo con el talón caído.')
+    ] },
+    { id: 'r3', nombre: 'DÍA 3 · Mixto, puntos débiles + brazos', dia: 5, ejercicios: [
+      E('expl_saltos', 'Explosivo: saltos amplios o sprints cortos', 4, '3-5', '', '60 s', 'Aterriza suave. Si el sábado vas al cerro, hazlo liviano.'),
+      E('sentadilla', 'Sentadilla (o prensa / hack)', 3, '8-10', 'progresa', '2-3 min', '2ª dosis de cuádriceps. Cada 3-4 semanas, bloque de 4×3-5 pesado.'),
+      E('dominadas', 'Dominadas asistidas o jalón agarre neutro', 3, '8-12', '', '2 min', 'Estira completo abajo.'),
+      E('remo_manc', 'Remo con mancuerna a 1 brazo', 3, '10-12', '35 kg', '90 s', 'Deja bajar el hombro abajo, aprieta arriba.'),
+      E('hombro_maq', 'Press hombro en máquina (o mancuernas)', 3, '8-12', 'a probar', '90 s', '2ª dosis de hombro.'),
+      E('laterales', 'Elevaciones laterales', 3, '12-15', 'ligero', '60 s', 'El deltoide lateral da el ancho de hombros. Con polea si hay.'),
+      E('aperturas', 'Aperturas en polea o press inclinado mancuernas', 3, '10-12', 'ligero', '90 s', 'Abre bien, sin forzar el hombro.'),
+      E('aductores', 'Aductores (hip adduction)', 2, '15', '27 kg', '60 s', 'Estabilidad de cadera para el cerro.'),
+      E('superserie_brazos', 'Superserie: curl inclinado + extensión tríceps polea', 3, '10-12 c/u', '', '60 s', 'Curl en banco a 45°. Aquí sí, revienta los brazos.'),
+      E('core_rueda', 'Core: rueda abdominal o crunch en polea', 3, '10-12', '', '45 s', ''),
+      E('propiocepcion', 'Propiocepción de tobillo', 1, '5 min', '', '', 'Reduce ~35% el riesgo de esguince.')
+    ] }
+  ];
+}
+const OLD_DEFAULT = 'Sentadilla|Press banca|Remo con barra|Press militar|Peso muerto rumano|Jalón al pecho|Plancha';
 function defaults() {
-  const ej = [
-    ['Sentadilla', 3, '8-10'], ['Press banca', 3, '8-10'], ['Remo con barra', 3, '8-10'],
-    ['Press militar', 3, '8-10'], ['Peso muerto rumano', 3, '8-10'], ['Jalón al pecho', 3, '10-12'],
-    ['Plancha', 3, '30-45 s']
-  ].map((e, i) => ({ id: 'e' + (i + 1), nombre: e[0], series: e[1], reps: e[2] }));
-  return { v: 1, plan: { dias: [1, 3, 5], ejercicios: ej }, sesiones: [], peso: [], medidas: [], semanas: {}, descargas: [] };
+  return { v: 2, plan: { dias: [1, 3, 5], rutinas: rutinasV2() }, sesiones: [], peso: [], medidas: [], semanas: {}, descargas: [] };
 }
 function G() {
   const g = App.data('gym');
   if (!g.plan) g.plan = defaults().plan;
   if (!Array.isArray(g.plan.dias)) g.plan.dias = [1, 3, 5];
-  if (!Array.isArray(g.plan.ejercicios)) g.plan.ejercicios = [];
+  if (!Array.isArray(g.plan.rutinas) || !g.plan.rutinas.length) {
+    // migración: el plan único viejo. Si era el de ejemplo se reemplaza; si lo habías editado, queda como rutina extra.
+    const viejo = Array.isArray(g.plan.ejercicios) ? g.plan.ejercicios : [];
+    g.plan.rutinas = rutinasV2();
+    if (viejo.length && viejo.map(e => e.nombre).join('|') !== OLD_DEFAULT) g.plan.rutinas.push({ id: 'r_vieja', nombre: 'Rutina anterior', dia: 0, ejercicios: viejo });
+    delete g.plan.ejercicios;
+  }
+  g.plan.rutinas.forEach(r => { if (!Array.isArray(r.ejercicios)) r.ejercicios = []; });
   ['sesiones', 'peso', 'medidas', 'descargas'].forEach(k => { if (!Array.isArray(g[k])) g[k] = []; });
   if (!g.semanas || typeof g.semanas !== 'object') g.semanas = {};
   return g;
+}
+function rutinaById(id) { return G().plan.rutinas.find(r => r.id === id); }
+// rutina sugerida para una fecha: la de ese día de la semana, o la que sigue a la última que hiciste
+function rutinaSugerida(fecha) {
+  const rs = G().plan.rutinas; if (!rs.length) return null;
+  const porDia = rs.find(r => r.dia === isoDow(fecha)); if (porDia) return porDia;
+  const ult = sortedSess().filter(s => s.fecha < fecha && s.rutinaId).pop();
+  const k = ult ? rs.findIndex(r => r.id === ult.rutinaId) : -1;
+  return rs[(k + 1) % rs.length];
+}
+// catálogo: todos los ejercicios de todas las rutinas (sin repetir) + los usados en sesiones
+function catalogo() {
+  const out = [], seen = {};
+  G().plan.rutinas.forEach(r => r.ejercicios.forEach(e => { if (!seen[e.id]) { seen[e.id] = 1; out.push({ id: e.id, nombre: e.nombre, ref: e }); } }));
+  G().sesiones.forEach(s => (s.items || []).forEach(i => { if (!seen[i.ejId]) { seen[i.ejId] = 1; out.push({ id: i.ejId, nombre: i.nombre, ref: null }); } }));
+  return out;
+}
+function planEjOf(ejId, rutinaId) {
+  const r = rutinaById(rutinaId); const e = r && r.ejercicios.find(x => x.id === ejId);
+  if (e) return e;
+  for (const rr of G().plan.rutinas) { const x = rr.ejercicios.find(y => y.id === ejId); if (x) return x; }
+  return null;
 }
 function save(noRender) { App.save('gym', noRender ? { noRender: true } : undefined); }
 
@@ -179,16 +245,25 @@ const legend = items => '<div class="m-legend">' + items.map(i =>
 /* ============================================================
    ENTRENO
    ============================================================ */
-function startSession(fecha) {
-  const g = G();
-  const s = { id: U.uid('s'), fecha, items: [], ts: Date.now() };
-  g.plan.ejercicios.forEach(e => {
-    const n = Math.max(1, parseInt(e.series, 10) || 1);
-    s.items.push({ ejId: e.id, nombre: e.nombre, sets: Array.from({ length: n }, () => ({ kg: null, reps: null })) });
-  });
+let rutSel = null;        // rutina elegida antes de empezar (null = sugerida)
+let swapIdx = null;      // ejercicio de la sesión que se está cambiando (número) o 'add'
+let swapLibre = false;
+const OTRO = '__otro';      // V8.1 · sesión libre: solo un texto ("cerro", "calistenia en el parque"…)
+const RE_CERRO = /\bcerros?\b/i;   // abrir el cuadro de cambio directo en "escribir nombre"
+let planRut = 0;         // rutina abierta en el editor del plan
+
+function itemFrom(e) {
+  const n = Math.max(1, parseInt(e.series, 10) || 1);
+  return { ejId: e.id, nombre: e.nombre, sets: Array.from({ length: n }, () => ({ kg: null, reps: null })) };
+}
+function startSession(fecha, rutinaId) {
+  const g = G(), r = rutinaById(rutinaId) || rutinaSugerida(fecha);
+  const s = { id: U.uid('s'), fecha, rutinaId: r ? r.id : null, items: [], ts: Date.now() };
+  if (r) r.ejercicios.forEach(e => s.items.push(itemFrom(e)));
   g.sesiones.push(s);
   save();
 }
+const itemHasData = it => (it.sets || []).some(st => st.kg != null || st.reps != null);
 function e1Html(s, it) {
   const b = bestSet(it.sets);
   if (!b) return '<span class="m-dim">Fuerza estimada: —</span>';
@@ -200,10 +275,29 @@ function prevText(ejId, fecha) {
   const b = bestSet(p.sets);
   return 'la vez pasada: ' + U.fmtNum(b.kg) + ' × ' + b.reps;
 }
+function swapBox(idx) {
+  const cat = catalogo();
+  return '<div class="gym-swap"><div class="m-sub">' + (idx === 'add' ? 'Agregar a la sesión de este día' : 'Cambiar por… (solo en esta sesión)') + '</div>' +
+    '<select class="m-select" id="gym-swap-sel" aria-label="Ejercicio">' +
+    cat.map(c => '<option value="' + esc(c.id) + '">' + esc(c.nombre) + '</option>').join('') +
+    '<option value="__otro"' + (swapLibre ? ' selected' : '') + '>✎ Otro (escribir nombre)…</option></select>' +
+    '<input class="m-input" id="gym-swap-txt" placeholder="Ej: dominadas en barra del parque" style="' + (swapLibre ? '' : 'display:none') + '" autocomplete="off">' +
+    '<div class="gym-actions"><button class="m-btn small primary" data-a="swapok" data-i="' + idx + '">OK</button>' +
+    '<button class="m-btn small ghost" data-a="swapcancel">CANCELAR</button></div></div>';
+}
 function renderExercise(s, it, idx) {
+  const planEj = planEjOf(it.ejId, s.rutinaId);
+  const tools = '<div class="gym-ex-tools">' +
+    '<button class="m-btn small ghost" data-a="swap" data-i="' + idx + '">⇄ CAMBIAR</button>' +
+    '<button class="m-btn small ghost" data-a="skip" data-i="' + idx + '">' + (it.skip ? '↺ SÍ LO HICE' : '⊘ NO LO HICE') + '</button>' +
+    '<button class="m-btn small ghost" data-a="iup" data-i="' + idx + '" aria-label="Subir">↑</button>' +
+    '<button class="m-btn small danger" data-a="idel" data-i="' + idx + '" aria-label="Quitar de la sesión">✕</button></div>';
+  const meta = planEj ? esc(planEj.series + '×' + planEj.reps) + (planEj.peso ? ' · ' + esc(planEj.peso) : '') + (planEj.desc ? ' · desc ' + esc(planEj.desc) : '') : '';
+  let h = '<div class="m-card' + (it.skip ? ' gym-skip' : '') + '"><div class="gym-ex-head"><span class="gym-ex-name">' + esc(it.nombre) + '</span></div>' +
+    (meta ? '<div class="gym-prev">' + meta + '</div>' : '');
+  if (it.skip) return h + '<div class="m-sub">No lo hiciste esta vez.</div>' + tools + '</div>';
   const p = prevItem(it.ejId, s.fecha);
   const ps = p ? p.sets.filter(validSet) : [];
-  const planEj = G().plan.ejercicios.find(e => e.id === it.ejId);
   const sets = it.sets.map((st, j) => {
     const ref = ps[j] || ps[ps.length - 1];
     const phK = ref ? U.fmtNum(num(ref.kg)) : 'kg', phR = ref ? ref.reps : 'reps';
@@ -213,18 +307,17 @@ function renderExercise(s, it, idx) {
       '<input class="m-input num" inputmode="numeric" enterkeyhint="next" autocomplete="off" aria-label="reps serie ' + (j + 1) + '" placeholder="' + esc(phR) + '" value="' + (st.reps != null ? esc(String(st.reps)) : '') + '" data-i="' + idx + '" data-j="' + j + '" data-f="reps">' +
       '<button class="gym-del" data-a="delset" data-i="' + idx + '" data-j="' + j + '" aria-label="Quitar serie ' + (j + 1) + '">✕</button></div>';
   }).join('');
-  return '<div class="m-card"><div class="gym-ex-head"><span class="gym-ex-name">' + esc(it.nombre) + '</span>' +
-    '<span class="gym-prev">' + (planEj ? esc(planEj.series + '×' + planEj.reps) : '') + '</span></div>' +
+  return h + (planEj && planEj.nota ? '<div class="gym-nota">' + esc(planEj.nota) + '</div>' : '') +
     '<div class="gym-prev">' + esc(prevText(it.ejId, s.fecha)) + '</div>' +
     '<div class="gym-sets">' + sets + '</div>' +
     '<div class="gym-e1" data-e1="' + idx + '">' + e1Html(s, it) + '</div>' +
-    '<div class="gym-actions"><button class="m-btn small ghost" data-a="addset" data-i="' + idx + '">+ SERIE</button></div></div>';
+    '<div class="gym-actions"><button class="m-btn small ghost" data-a="addset" data-i="' + idx + '">+ SERIE</button></div>' +
+    (swapIdx === idx ? swapBox(idx) : tools) + '</div>';
 }
 function progressCard() {
   const g = G();
-  const opts = [], seen = {};
-  g.plan.ejercicios.forEach(e => { if (!seen[e.id]) { seen[e.id] = 1; opts.push({ id: e.id, n: e.nombre }); } });
-  g.sesiones.forEach(s => (s.items || []).forEach(i => { if (!seen[i.ejId]) { seen[i.ejId] = 1; opts.push({ id: i.ejId, n: i.nombre }); } }));
+  const opts = catalogo().map(c => ({ id: c.id, n: c.nombre })), seen = {};
+  opts.forEach(o => seen[o.id] = 1);
   if (!opts.length) return '';
   if (!selEx || !seen[selEx]) selEx = opts[0].id;
   const pts1 = [], pts2 = [];
@@ -252,22 +345,46 @@ function progressCard() {
     '<select class="m-select" data-a="selex" aria-label="Ejercicio">' + opts.map(o => '<option value="' + esc(o.id) + '"' + (o.id === selEx ? ' selected' : '') + '>' + esc(o.n) + '</option>').join('') + '</select>' +
     body + '</div>';
 }
+// V8.1 · acceso rápido: un botón grande por rutina, ordenado por su día (LUN · MIÉ · VIE)
+const DAYS_SHORT = ['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'];
+function rutChips(selId, action) {
+  const rs = G().plan.rutinas.slice().sort((a, b) => (a.dia || 9) - (b.dia || 9));
+  return '<div class="gym-quick">' + rs.map(r =>
+    '<button class="gym-quick-btn' + (r.id === selId ? ' on' : '') + '" data-a="' + action + '" data-r="' + esc(r.id) + '" aria-pressed="' + (r.id === selId) + '">' +
+    '<span class="gym-quick-day">' + (r.dia ? DAYS_SHORT[r.dia - 1] : 'LIBRE') + '</span><span class="gym-quick-name">' + esc(r.nombre) + '</span></button>').join('') +
+    (action === 'rsel' ? '<button class="gym-quick-btn' + (selId === OTRO ? ' on' : '') + '" data-a="rsel" data-r="' + OTRO + '" aria-pressed="' + (selId === OTRO) + '"><span class="gym-quick-day">OTRO</span><span class="gym-quick-name">Escribe lo que hiciste (cerro, calistenia…)</span></button>' : '') +
+    '</div>';
+}
 function planEditor() {
-  const g = G();
-  return '<div class="m-card accent"><div class="m-label hi">EDITAR PLAN</div>' +
+  const g = G(), rs = g.plan.rutinas;
+  if (planRut >= rs.length) planRut = 0;
+  const r = rs[planRut];
+  let h = '<div class="m-card accent"><div class="m-label hi">EDITAR PLAN GENERAL</div>' +
     '<div class="m-sub">Días de entreno</div><div class="m-chips">' +
     DAYS_L.map((l, i) => '<button class="m-chip' + (g.plan.dias.includes(i + 1) ? ' on' : '') + '" data-a="pday" data-d="' + (i + 1) + '" aria-pressed="' + g.plan.dias.includes(i + 1) + '" aria-label="' + DAYS_FULL[i] + '">' + l + '</button>').join('') + '</div>' +
-    '<div class="m-sub">Ejercicios · nombre · series · reps (texto)</div>' +
-    '<div class="m-stack" style="gap:12px">' + g.plan.ejercicios.map((e, i) =>
-      '<div class="m-stack" style="gap:6px"><div class="gym-plan-row">' +
-      '<input class="m-input" data-p="nombre" data-i="' + i + '" value="' + esc(e.nombre) + '" aria-label="Nombre">' +
-      '<input class="m-input num" inputmode="numeric" data-p="series" data-i="' + i + '" value="' + esc(e.series) + '" aria-label="Series">' +
-      '<input class="m-input num" data-p="reps" data-i="' + i + '" value="' + esc(e.reps) + '" aria-label="Repeticiones"></div>' +
-      '<div class="gym-plan-tools"><button class="m-btn small ghost" data-a="pup" data-i="' + i + '" aria-label="Subir">↑</button>' +
-      '<button class="m-btn small ghost" data-a="pdown" data-i="' + i + '" aria-label="Bajar">↓</button>' +
-      '<button class="m-btn small danger" data-a="pdel" data-i="' + i + '" aria-label="Quitar ejercicio">✕ QUITAR</button></div></div>').join('') + '</div>' +
-    '<button class="m-btn" data-a="padd">+ AGREGAR EJERCICIO</button>' +
-    '<button class="m-btn primary block" data-a="pdone">LISTO</button></div>';
+    '<div class="m-sub">Rutina a editar</div><div class="m-chips">' + rs.map((x, k) =>
+      '<button class="m-chip' + (k === planRut ? ' on' : '') + '" data-a="prut" data-i="' + k + '">' + esc(x.nombre) + '</button>').join('') +
+    '<button class="m-chip" data-a="radd">+ RUTINA</button></div>';
+  if (r) {
+    h += '<input class="m-input" data-r="nombre" value="' + esc(r.nombre) + '" aria-label="Nombre de la rutina">' +
+      '<div class="m-row"><span class="m-sub">Día sugerido</span><select class="m-select" data-r="dia" aria-label="Día sugerido">' +
+      '<option value="0"' + (!r.dia ? ' selected' : '') + '>ninguno</option>' +
+      DAYS_FULL.map((d, i) => '<option value="' + (i + 1) + '"' + (r.dia === i + 1 ? ' selected' : '') + '>' + d + '</option>').join('') + '</select></div>' +
+      '<div class="m-sub">Ejercicios · nombre · series · reps · peso inicio · nota</div>' +
+      '<div class="m-stack" style="gap:12px">' + r.ejercicios.map((e, i) =>
+        '<div class="m-stack gym-plan-item" style="gap:6px"><div class="gym-plan-row">' +
+        '<input class="m-input" data-p="nombre" data-i="' + i + '" value="' + esc(e.nombre) + '" aria-label="Nombre">' +
+        '<input class="m-input num" inputmode="numeric" data-p="series" data-i="' + i + '" value="' + esc(e.series) + '" aria-label="Series">' +
+        '<input class="m-input num" data-p="reps" data-i="' + i + '" value="' + esc(e.reps) + '" aria-label="Repeticiones"></div>' +
+        '<div class="gym-plan-row2"><input class="m-input" data-p="peso" data-i="' + i + '" value="' + esc(e.peso || '') + '" placeholder="peso inicio" aria-label="Peso de inicio">' +
+        '<input class="m-input" data-p="nota" data-i="' + i + '" value="' + esc(e.nota || '') + '" placeholder="nota" aria-label="Nota"></div>' +
+        '<div class="gym-plan-tools"><button class="m-btn small ghost" data-a="pup" data-i="' + i + '" aria-label="Subir">↑</button>' +
+        '<button class="m-btn small ghost" data-a="pdown" data-i="' + i + '" aria-label="Bajar">↓</button>' +
+        '<button class="m-btn small danger" data-a="pdel" data-i="' + i + '" aria-label="Quitar ejercicio">✕ QUITAR</button></div></div>').join('') + '</div>' +
+      '<button class="m-btn" data-a="padd">+ AGREGAR EJERCICIO</button>' +
+      (rs.length > 1 ? '<button class="gym-link" data-a="rdel">Borrar esta rutina</button>' : '');
+  }
+  return h + '<button class="m-btn primary block" data-a="pdone">LISTO</button></div>';
 }
 
 function renderEntreno(el) {
@@ -284,23 +401,38 @@ function renderEntreno(el) {
     '<div class="gym-date">' + esc(fmtDate(fecha)) + (fecha === today ? ' · hoy' : '') + '</div>' +
     '<button class="m-btn" data-a="dnext" aria-label="Día siguiente"' + (fecha >= today ? ' disabled style="opacity:.35"' : '') + '>▶</button></div>';
   if (!s) {
-    const plan = G().plan;
-    h += '<div class="m-sub">' + (plan.dias.includes(isoDow(fecha)) ? 'Hoy es día de plan · ' : 'Sin sesión este día · ') + plan.ejercicios.length + ' ejercicios en el plan.</div>' +
+    const sug = rutinaSugerida(fecha), sel = rutinaById(rutSel) || sug;
+    const otro = rutSel === OTRO;
+    h += '<div class="m-sub">' + (G().plan.dias.includes(isoDow(fecha)) ? 'Hoy es día de plan.' : 'Sin sesión este día.') + ' Elige qué rutina vas a hacer:</div>' +
+      rutChips(otro ? OTRO : sel && sel.id, 'rsel');
+    if (otro) h += '<textarea class="m-input gym-otro-txt" id="gym-otro-txt" rows="3" placeholder="Ej: cerro · calistenia en el parque · fútbol" aria-label="Qué hiciste"></textarea>' +
+      '<button class="m-btn primary block" data-a="otrosave">GUARDAR</button></div>';
+    else h += (sel ? '<div class="m-sub">' + sel.ejercicios.length + ' ejercicios' + (sug && sel.id === sug.id ? ' · sugerida' : '') + '</div>' : '') +
       '<button class="m-btn primary block" data-a="start">EMPEZAR SESIÓN</button></div>';
+  } else if (s.tipo === 'otro') {
+    h += '<div class="m-sub">Otro · guardado ✓' + (s.cerro ? ' · cerro ✓' : '') + '</div>' +
+      '<textarea class="m-input gym-otro-txt" id="gym-otro-txt" rows="3" data-otro="1" aria-label="Qué hiciste">' + esc(s.texto || '') + '</textarea></div>';
+    if (RE_CERRO.test(s.texto || '') && s.cerro == null) h += cerroAsk();
+    h += '<button class="gym-link" data-a="delsess">Borrar este registro</button>';
   } else {
-    const n = recordCount(s);
-    h += '<div class="m-sub">' + (s.fin ? 'Sesión terminada ✓' : 'Sesión en curso') + (n ? ' · ' + n + (n === 1 ? ' récord' : ' récords') : '') + '</div></div>';
+    const n = recordCount(s), r = rutinaById(s.rutinaId);
+    h += '<div class="m-sub">' + (r ? esc(r.nombre) + ' · ' : '') + (s.fin ? 'Sesión terminada ✓' : 'Sesión en curso') + (n ? ' · ' + n + (n === 1 ? ' récord' : ' récords') : '') + '</div>' +
+      '<details class="gym-chg"><summary>Cambiar la rutina de este día</summary>' + rutChips(s.rutinaId, 'rchg') + '</details></div>';
+    h += '<div class="m-sub gym-solo">Lo que cambies, quites o agregues aquí vale <b>solo para este día</b>. Tu rutina fija no se toca.</div>';
     h += s.items.map((it, i) => renderExercise(s, it, i)).join('');
+    h += '<div class="m-card">' + (swapIdx === 'add' ? swapBox('add') : '<button class="m-btn block" data-a="iadd">+ AGREGAR EJERCICIO A ESTE DÍA</button><button class="m-btn block ghost" data-a="ilibre">✎ ESCRIBIR UN EJERCICIO LIBRE</button>') + '</div>';
     h += '<button class="m-btn primary block" data-a="finish">' + (s.fin ? 'ACTUALIZAR SESIÓN' : 'TERMINAR SESIÓN') + '</button>' +
       '<button class="gym-link" data-a="delsess">Borrar esta sesión</button>';
   }
   h += progressCard();
-  h += '<button class="gym-link" data-a="pedit">Editar plan</button></div>';
+  h += alertasCard();
+  h += '<button class="gym-link" data-a="pedit">Editar plan general (rutinas)</button></div>';
   el.innerHTML = h;
   wireEntreno(el);
 }
 
 function wireEntreno(el) {
+  const curRut = () => G().plan.rutinas[planRut];
   el.oninput = e => {
     const t = e.target;
     if (t.dataset.f) {           // kg / reps de una serie
@@ -310,47 +442,132 @@ function wireEntreno(el) {
       save(true);
       const box = el.querySelector('[data-e1="' + t.dataset.i + '"]');
       if (box) box.innerHTML = e1Html(s, s.items[+t.dataset.i]);
-    } else if (t.dataset.p) {    // edición del plan
-      const ej = G().plan.ejercicios[+t.dataset.i]; if (!ej) return;
+    } else if (t.dataset.p) {    // edición de un ejercicio del plan
+      const r = curRut(); const ej = r && r.ejercicios[+t.dataset.i]; if (!ej) return;
       if (t.dataset.p === 'series') ej.series = Math.max(1, parseInt(t.value, 10) || 1);
       else ej[t.dataset.p] = t.value;
       save(true);
-    }
+    } else if (t.dataset.r === 'nombre') { const r = curRut(); if (r) { r.nombre = t.value; save(true); } }
+    else if (t.dataset.otro) { const s = sessOn(entDate || U.todayKey()); if (s) { s.texto = t.value; save(true); } }
   };
   el.onchange = e => {
     const t = e.target;
     if (t.dataset.a === 'selex') { selEx = t.value; App.refresh(); }
-    else if (t.dataset.p === 'nombre' && !t.value.trim()) { t.value = G().plan.ejercicios[+t.dataset.i].nombre; }
+    else if (t.id === 'gym-swap-sel') { const tx = el.querySelector('#gym-swap-txt'); if (tx) { tx.style.display = t.value === '__otro' ? '' : 'none'; if (t.value === '__otro') tx.focus(); } }
+    else if (t.dataset.r === 'dia') { const r = curRut(); if (r) { r.dia = +t.value || 0; save(); } }
+    else if (t.dataset.r === 'nombre' && !t.value.trim()) { const r = curRut(); t.value = r.nombre = 'Rutina'; save(true); }
+    else if (t.dataset.otro) {     // al terminar de editar: si ahora dice "cerro", preguntar; si ya no, deshacer
+      const s = sessOn(entDate || U.todayKey()); if (!s) return;
+      if (!RE_CERRO.test(s.texto || '')) { if (s.cerro) { delete s.cerro; syncCerroSemana(s.fecha); } else delete s.cerro; }
+      save();
+    }
+    else if (t.dataset.p === 'nombre' && !t.value.trim()) { const r = curRut(); t.value = r.ejercicios[+t.dataset.i].nombre = 'Ejercicio'; save(true); }
   };
   el.onclick = e => {
-    const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'SELECT') return;
+    const b = e.target.closest('[data-a]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'SUMMARY') return;
     const a = b.dataset.a, g = G(), today = U.todayKey(), fecha = entDate || today;
     const s = sessOn(fecha), i = +b.dataset.i, j = +b.dataset.j;
-    if (a === 'dprev') { entDate = U.addDaysKey(fecha, -1); App.refresh(); }
-    else if (a === 'dnext') { if (fecha < today) { const n = U.addDaysKey(fecha, 1); entDate = n >= today ? null : n; App.refresh(); } }
-    else if (a === 'start') { startSession(fecha); }
+    if (a === 'dprev') { entDate = U.addDaysKey(fecha, -1); rutSel = null; swapIdx = null; App.refresh(); }
+    else if (a === 'dnext') { if (fecha < today) { const n = U.addDaysKey(fecha, 1); entDate = n >= today ? null : n; rutSel = null; swapIdx = null; App.refresh(); } }
+    else if (a === 'rsel') { rutSel = b.dataset.r; App.refresh(); }
+    else if (a === 'start') { startSession(fecha, rutSel); rutSel = null; }
+    else if (a === 'otrosave') {
+      const tx = (el.querySelector('#gym-otro-txt').value || '').trim();
+      if (!tx) { U.toast('Escribe qué hiciste'); return; }
+      g.sesiones.push({ id: U.uid('s'), fecha, tipo: 'otro', texto: tx, rutinaId: null, items: [], fin: true, ts: Date.now() });
+      rutSel = null; save();
+      App.autoMarkHabit(/ejercicio|gym|entren/i, fecha);
+      U.toast('Guardado 💪');
+    }
+    else if ((a === 'cerrosi' || a === 'cerrono') && s) {
+      s.cerro = a === 'cerrosi'; syncCerroSemana(s.fecha); save();
+      if (s.cerro) U.toast('Cerro de la semana ✓');
+    }
+    else if (a === 'rchg' && s) {
+      if (b.dataset.r === s.rutinaId) return;
+      const r = rutinaById(b.dataset.r); if (!r) return;
+      const conDatos = s.items.filter(itemHasData);
+      if (conDatos.length && !confirm('Cambiar a ' + r.nombre + '. Se conservan los ' + conDatos.length + ' ejercicios que ya anotaste; el resto se reemplaza. ¿Sigo?')) return;
+      const ya = {}; conDatos.forEach(it => ya[it.ejId] = 1);
+      s.rutinaId = r.id;
+      s.items = conDatos.concat(r.ejercicios.filter(x => !ya[x.id]).map(itemFrom));
+      swapIdx = null; save();
+    }
     else if (a === 'addset' && s) { s.items[i].sets.push({ kg: null, reps: null }); save(); }
     else if (a === 'delset' && s) { if (s.items[i].sets.length > 1) s.items[i].sets.splice(j, 1); else s.items[i].sets[0] = { kg: null, reps: null }; save(); }
+    else if (a === 'skip' && s) { s.items[i].skip = !s.items[i].skip; save(); }
+    else if (a === 'idel' && s) {
+      if (itemHasData(s.items[i]) && !confirm('Este ejercicio tiene series anotadas. ¿Quitarlo de la sesión?')) return;
+      s.items.splice(i, 1); swapIdx = null; save();
+    }
+    else if (a === 'iup' && s && i > 0) { const l = s.items; [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(); }
+    else if (a === 'swap') { swapIdx = i; swapLibre = false; App.refresh(); }
+    else if (a === 'iadd') { swapIdx = 'add'; swapLibre = false; App.refresh(); }
+    else if (a === 'ilibre') { swapIdx = 'add'; swapLibre = true; App.refresh(); }
+    else if (a === 'swapcancel') { swapIdx = null; App.refresh(); }
+    else if (a === 'swapok' && s) {
+      const sel = el.querySelector('#gym-swap-sel'), tx = el.querySelector('#gym-swap-txt');
+      let ej;
+      if (sel.value === '__otro') {
+        const nom = (tx.value || '').trim(); if (!nom) { U.toast('Escribe el nombre'); return; }
+        const ex = catalogo().find(c => c.nombre.toLowerCase() === nom.toLowerCase());
+        ej = ex ? (ex.ref || { id: ex.id, nombre: ex.nombre, series: 3 }) : { id: nextExId(), nombre: nom, series: 3 };
+      } else { const c = catalogo().find(x => x.id === sel.value); ej = c.ref || { id: c.id, nombre: c.nombre, series: 3 }; }
+      const nuevo = itemFrom(ej);
+      if (b.dataset.i === 'add') s.items.push(nuevo);
+      else { const old = s.items[+b.dataset.i]; if (itemHasData(old)) nuevo.sets = old.sets; s.items[+b.dataset.i] = nuevo; }
+      swapIdx = null; save();
+    }
     else if (a === 'finish' && s) {
       s.fin = true; s.ts = Date.now(); save();
       App.autoMarkHabit(/ejercicio|gym|entren/i, fecha);
       const n = recordCount(s);
       U.toast('Sesión guardada 💪' + (n ? ' · ' + n + (n === 1 ? ' récord' : ' récords') : ''));
     }
-    else if (a === 'delsess' && s) { if (confirm('¿Borrar la sesión de este día?')) { g.sesiones = g.sesiones.filter(x => x !== s); save(); } }
+    else if (a === 'delsess' && s) { if (confirm('¿Borrar la sesión de este día?')) { g.sesiones = g.sesiones.filter(x => x !== s); if (s.cerro) syncCerroSemana(s.fecha); save(); } }
+    else if (a === 'descarga') { const mon = U.mondayOf(today); if (!g.descargas.includes(mon)) { g.descargas.push(mon); g.descargas.sort(); } save(); U.toast('Descarga registrada para esta semana'); }
     else if (a === 'pedit') { planEdit = true; App.refresh(); }
     else if (a === 'pdone') { planEdit = false; App.refresh(); }
+    else if (a === 'prut') { planRut = i; App.refresh(); }
+    else if (a === 'radd') { g.plan.rutinas.push({ id: 'r' + Math.random().toString(36).slice(2, 8), nombre: 'Rutina nueva', dia: 0, ejercicios: [] }); planRut = g.plan.rutinas.length - 1; save(); }
+    else if (a === 'rdel') { const r = curRut(); if (r && confirm('¿Borrar la rutina «' + r.nombre + '»? (tu historial se conserva)')) { g.plan.rutinas.splice(planRut, 1); planRut = 0; save(); } }
     else if (a === 'pday') { const d = +b.dataset.d, ds = g.plan.dias; const k = ds.indexOf(d); if (k >= 0) ds.splice(k, 1); else ds.push(d); ds.sort(); save(); }
-    else if (a === 'padd') { g.plan.ejercicios.push({ id: nextExId(), nombre: 'Nuevo ejercicio', series: 3, reps: '8-10' }); save(); }
-    else if (a === 'pdel') { if (confirm('¿Quitar este ejercicio del plan? (tu historial se conserva)')) { g.plan.ejercicios.splice(i, 1); save(); } }
-    else if (a === 'pup' && i > 0) { const l = g.plan.ejercicios; [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(); }
-    else if (a === 'pdown' && i < g.plan.ejercicios.length - 1) { const l = g.plan.ejercicios; [l[i + 1], l[i]] = [l[i], l[i + 1]]; save(); }
+    else if (a === 'padd') { const r = curRut(); if (r) { r.ejercicios.push({ id: nextExId(), nombre: 'Nuevo ejercicio', series: 3, reps: '8-10', peso: '', desc: '', nota: '' }); save(); } }
+    else if (a === 'pdel') { const r = curRut(); if (r && confirm('¿Quitar este ejercicio de la rutina? (tu historial se conserva)')) { r.ejercicios.splice(i, 1); save(); } }
+    else if (a === 'pup' && i > 0) { const l = curRut().ejercicios; [l[i - 1], l[i]] = [l[i], l[i - 1]]; save(); }
+    else if (a === 'pdown') { const l = curRut().ejercicios; if (i < l.length - 1) { [l[i + 1], l[i]] = [l[i], l[i + 1]]; save(); } }
   };
 }
+// V8.1 · si el texto dice "cerro", se confirma antes de contarlo (puede ser coincidencia de palabra)
+function cerroAsk() {
+  return '<div class="m-card accent"><div class="m-label hi">¿FUISTE AL CERRO?</div>' +
+    '<div class="m-sub">Leí "cerro" en lo que escribiste. Si fuiste, cuenta como el cerro de esta semana.</div>' +
+    '<div class="gym-actions"><button class="m-btn primary" data-a="cerrosi">SÍ, FUI</button>' +
+    '<button class="m-btn ghost" data-a="cerrono">NO, FUE COINCIDENCIA</button></div></div>';
+}
+// marca de cerro de la semana (la lee Milo como antes la leía la pestaña SEMANA)
+function syncCerroSemana(fecha) {
+  const g = G(), wk = U.weekKey(fecha), mon = U.mondayOf(fecha);
+  const alguno = sessionsInWeek(mon).some(x => x.cerro === true);
+  const o = g.semanas[wk] = g.semanas[wk] || {};
+  if (alguno) o.cerro = true;
+  else if (o.cerroAuto) o.cerro = false;          // solo deshace lo que marcó la app, no lo que marcaste a mano antes
+  o.cerroAuto = alguno || undefined;
+  if (!o.cerroAuto) delete o.cerroAuto;
+}
+function alertasCard() {
+  const al = alertas(), d = descargaInfo();
+  if (!al.alerts.length && !d.activa && !(d.semanas >= 6)) return '';
+  let h = '<div class="m-card"><div class="m-label hi">ALERTAS DEL PLAN</div>';
+  al.alerts.forEach(a => { h += '<div class="m-alert' + (a.cls ? ' ' + a.cls : '') + '">' + esc(a.text) + '</div>'; });
+  if (d.activa) h += '<div class="m-alert ok">Semana de descarga activa: baja el peso o las series a la mitad.</div>';
+  else if (d.semanas >= 6) h += '<button class="m-btn block" data-a="descarga">EMPIEZO DESCARGA ESTA SEMANA</button>';
+  return h + '</div>';
+}
 function nextExId() {
-  const used = {}; G().plan.ejercicios.forEach(e => used[e.id] = 1); G().sesiones.forEach(s => (s.items || []).forEach(i => used[i.ejId] = 1));
-  let n = G().plan.ejercicios.length + 1; while (used['e' + n]) n++;
-  return 'e' + n;
+  const used = {}; catalogo().forEach(c => used[c.id] = 1);
+  let id; do { id = 'x' + Math.random().toString(36).slice(2, 8); } while (used[id]);
+  return id;
 }
 
 /* ============================================================
@@ -454,61 +671,6 @@ function renderMedidas(el) {
 }
 
 /* ============================================================
-   SEMANA
-   ============================================================ */
-const MANUAL = [['proteina', 'Proteína (meta diaria)'], ['sueno', 'Sueño 8–9 h'], ['movilidad', 'Movilidad'], ['cerro', 'Cerro']];
-function renderSemana(el) {
-  const g = G(), today = U.todayKey(), thisMon = U.mondayOf(today);
-  if (!weekMon || weekMon > thisMon) weekMon = thisMon;
-  const wk = U.weekKey(weekMon);
-  const sw = g.semanas[wk] || {};
-  const ses = sessionsInWeek(weekMon).length;
-  const meta = 3;
-  const al = alertas();
-  const d = descargaInfo();
-  let h = '<div class="m-stack">';
-
-  h += '<div class="m-card"><div class="gym-datenav"><button class="m-btn" data-a="wprev" aria-label="Semana anterior">◀</button>' +
-    '<div class="gym-date">' + (weekMon === thisMon ? 'Esta semana' : 'Semana del ' + shortD(weekMon)) + '<div class="m-sub" style="font-weight:400;text-transform:none">' + shortD(weekMon) + ' – ' + shortD(U.addDaysKey(weekMon, 6)) + '</div></div>' +
-    '<button class="m-btn" data-a="wnext" aria-label="Semana siguiente"' + (weekMon >= thisMon ? ' disabled style="opacity:.35"' : '') + '>▶</button></div>' +
-    '<div class="gym-toggle auto' + (ses >= meta ? ' on' : '') + '"><span class="box">' + (ses >= meta ? '✓' : '') + '</span><span class="t">3 sesiones de gym <b class="m-mono">' + ses + '/' + meta + '</b> <span class="m-dim">(automático)</span></span></div>' +
-    '<div class="m-bar"><i style="width:' + Math.min(100, ses / meta * 100) + '%"></i></div>' +
-    MANUAL.map(m => '<button class="gym-toggle' + (sw[m[0]] ? ' on' : '') + '" data-a="tog" data-k="' + m[0] + '" aria-pressed="' + !!sw[m[0]] + '"><span class="box">' + (sw[m[0]] ? '✓' : '') + '</span><span class="t">' + m[1] + '</span></button>').join('') + '</div>';
-
-  // alertas
-  h += '<div class="m-card"><div class="m-label hi">ALERTAS DEL PLAN</div>';
-  if (!al.alerts.length && !al.info.length) h += '<div class="m-alert ok">Todo en rango: ritmo de peso y descarga al día.</div>';
-  al.alerts.forEach(a => { h += '<div class="m-alert' + (a.cls ? ' ' + a.cls : '') + '">' + esc(a.text) + '</div>'; });
-  al.info.forEach(t => { h += '<div class="m-sub">· ' + esc(t) + '</div>'; });
-  if (d.activa) h += '<div class="m-alert ok">Semana de descarga activa: baja el peso o las series a la mitad.</div>';
-  else h += '<button class="m-btn block" data-a="descarga">EMPIEZO DESCARGA ESTA SEMANA</button>';
-  if (!d.sinDatos) h += '<div class="m-sub">Semanas desde ' + esc(d.desde || 'la última descarga') + ': <b class="m-mono">' + d.semanas + '</b></div>';
-  h += '</div>';
-
-  // historial 8 semanas
-  const rows = [];
-  for (let k = 0; k < 8; k++) rows.push(U.addDaysKey(thisMon, -7 * k));
-  h += '<div class="m-card"><div class="m-label hi">ÚLTIMAS 8 SEMANAS</div><div class="gym-scroll"><table class="gym-wk"><thead><tr><th>SEM</th><th class="c">GYM</th><th class="c">PRO</th><th class="c">SUE</th><th class="c">MOV</th><th class="c">CER</th></tr></thead><tbody>' +
-    rows.map(mon => {
-      const w = g.semanas[U.weekKey(mon)] || {}, n = sessionsInWeek(mon).length;
-      const dot = on => '<span class="gym-dot' + (on ? ' on' : '') + '"></span>';
-      const gym = '<span class="gym-dot' + (n >= meta ? ' on' : n > 0 ? ' part' : '') + '"></span>';
-      return '<tr><td>' + shortD(mon) + (g.descargas.includes(mon) ? ' <span class="m-warn" title="descarga">D</span>' : '') + '</td><td class="c">' + gym + ' <small class="m-dim">' + n + '</small></td>' +
-        MANUAL.map(m => '<td class="c">' + dot(w[m[0]]) + '</td>').join('') + '</tr>';
-    }).join('') + '</tbody></table></div><div class="m-sub">Gym: lleno = 3+ sesiones, ámbar = 1–2. D = semana de descarga.</div></div></div>';
-  el.innerHTML = h;
-
-  el.onclick = e => {
-    const b = e.target.closest('[data-a]'); if (!b) return;
-    const a = b.dataset.a;
-    if (a === 'wprev') { weekMon = U.addDaysKey(weekMon, -7); App.refresh(); }
-    else if (a === 'wnext') { if (weekMon < thisMon) { weekMon = U.addDaysKey(weekMon, 7); App.refresh(); } }
-    else if (a === 'tog') { const o = g.semanas[wk] = g.semanas[wk] || {}; o[b.dataset.k] = !o[b.dataset.k]; save(); }
-    else if (a === 'descarga') { if (!g.descargas.includes(thisMon)) { g.descargas.push(thisMon); g.descargas.sort(); } save(); U.toast('Descarga registrada para esta semana'); }
-  };
-}
-
-/* ============================================================
    HOY · exportar
    ============================================================ */
 function hoyCards() {
@@ -516,7 +678,7 @@ function hoyCards() {
   const s = sessOn(today);
   const toca = g.plan.dias.includes(isoDow(today));
   if (toca && !(s && s.fin)) {
-    out.push({ order: 20, area: 'Cuerpo', titulo: 'Hoy toca gym', sub: 'Full-body · ' + g.plan.ejercicios.length + ' ejercicios' + (s ? ' · sesión en curso' : ' precargados'), xp: 20, go: 'cuerpo/entreno' });
+    out.push({ order: 20, area: 'Cuerpo', titulo: 'Hoy toca gym', sub: (function () { const r = (s && rutinaById(s.rutinaId)) || rutinaSugerida(today); return (r ? r.nombre + ' · ' + r.ejercicios.length + ' ejercicios' : 'Full-body'); })() + (s ? ' · sesión en curso' : ''), xp: 20, go: 'cuerpo/entreno' });
   }
   if (pesajesSemana(U.mondayOf(today)) < 2 && new Date().getHours() < 12 && !g.peso.some(p => p.fecha === today)) {
     out.push({ order: 25, area: 'Medidas', titulo: 'Pésate en ayunas', sub: 'Llevas ' + pesajesSemana(U.mondayOf(today)) + ' esta semana', xp: 3, go: 'cuerpo/medidas' });
@@ -526,7 +688,7 @@ function hoyCards() {
   }
   const al = alertas().alerts;
   if (al.length) {
-    out.push({ order: 27, area: 'Plan gym', titulo: al[0].text, sub: al.length > 1 ? '+' + (al.length - 1) + ' alerta más' : 'Toca para ver el detalle', xp: 0, go: 'cuerpo/semana', tone: 'warn' });
+    out.push({ order: 27, area: 'Plan gym', titulo: al[0].text, sub: al.length > 1 ? '+' + (al.length - 1) + ' alerta más' : 'Toca para ver el detalle', xp: 0, go: 'cuerpo/entreno', tone: 'warn' });
   }
   return out;
 }
@@ -540,8 +702,8 @@ function exportData() {
   const pw = pesoSemanas().map(w => ({ semana: U.weekKey(w.mon), lunes: w.mon, promedio: +w.prom.toFixed(2), n: w.n, cambio: w.cambio == null ? null : +w.cambio.toFixed(2) }));
   return {
     _leeme: {
-      plan: 'Rutina full-body: dias (1=lunes…7=domingo) y ejercicios {id,nombre,series,reps}',
-      sesiones: 'Sesiones de gym: items por ejercicio con sets {kg,reps}; rm1_estimado = mejor serie por Epley kg×(1+reps/30); fin=true si la terminó',
+      plan: 'dias (1=lunes…7=domingo) y rutinas [{id,nombre,dia sugerido,ejercicios {id,nombre,series,reps,peso,desc,nota}}]',
+      sesiones: 'Sesiones de gym (rutina = la que eligió ese día; skip=true si no hizo ese ejercicio): items por ejercicio con sets {kg,reps}; rm1_estimado = mejor serie por Epley kg×(1+reps/30); fin=true si la terminó',
       peso: 'Peso en ayunas {fecha, kg}',
       promediosSemanales: 'Promedio de peso por semana ISO (lunes–domingo); cambio = diferencia en kg vs la semana anterior; n = pesajes',
       medidas: 'Circunferencias en cm cada 4 semanas {brazo,pecho,muslo,cintura} y si hubo fotos',
@@ -550,8 +712,8 @@ function exportData() {
     },
     plan: g.plan,
     sesiones: sortedSess().map(s => ({
-      fecha: s.fecha, fin: !!s.fin,
-      items: (s.items || []).map(it => { const b = bestSet(it.sets); return { ejercicio: it.nombre, ejId: it.ejId, sets: it.sets, rm1_estimado: b ? +b.rm.toFixed(1) : null, kg_max: maxKg(it.sets) }; })
+      fecha: s.fecha, fin: !!s.fin, rutina: (rutinaById(s.rutinaId) || {}).nombre || null,
+      items: (s.items || []).map(it => { const b = bestSet(it.sets); return { ejercicio: it.nombre, ejId: it.ejId, skip: !!it.skip, sets: it.sets, rm1_estimado: b ? +b.rm.toFixed(1) : null, kg_max: maxKg(it.sets) }; })
     })),
     peso: g.peso, promediosSemanales: pw, medidas: g.medidas, semanas: g.semanas, descargas: g.descargas
   };
@@ -575,8 +737,8 @@ App.register({
   defaults,
   subviews: [
     { parent: 'cuerpo', id: 'entreno', label: 'ENTRENO', order: 2, render: renderEntreno },
-    { parent: 'cuerpo', id: 'medidas', label: 'MEDIDAS', order: 3, render: renderMedidas },
-    { parent: 'cuerpo', id: 'semana', label: 'SEMANA', order: 4, render: renderSemana }
+    { parent: 'cuerpo', id: 'medidas', label: 'MEDIDAS', order: 3, render: renderMedidas }
+    // V8.1 · la pestaña SEMANA se quitó. state.gym.semanas se conserva (Milo sigue contando el XP antiguo).
   ],
   hoyCards, hoyResumen, exportData, exportCSV
 });

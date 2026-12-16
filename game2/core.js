@@ -218,7 +218,7 @@ const KEYMAP = {
   KeyV: 'ex', KeyI: 'ex', KeyF: 'lock', Enter: 'confirm', Escape: 'pause', KeyP: 'pause', Backspace: 'back'
 };
 const I = MG.input = {
-  down: {}, prev: {}, touch: {}, kb: {}, kbHit: {}, pad: {}, autoFire: false,
+  down: {}, prev: {}, touch: {}, kb: {}, kbHit: {}, pad: {}, joy: {}, autoFire: false,
   lastDevice: (window.matchMedia && matchMedia('(pointer:coarse)').matches) ? 'touch' : 'kb',
   is(a) { return !!I.down[a]; },
   pressed(a) { return !!I.down[a] && !I.prev[a]; },
@@ -237,11 +237,14 @@ const I = MG.input = {
       if (Object.values(I.pad).some(Boolean)) I.lastDevice = 'pad';
     }
     // kbHit: una tecla tocada muy rápido (bajó y subió entre dos frames) igual cuenta una vez
-    for (const a of ACTIONS) I.down[a] = !!(I.kb[a] || I.kbHit[a] || I.touch[a] || I.pad[a]);
+    // joystick táctil: en la pelea, arriba = saltar (arriba+lado = saltar moviéndose); abajo = agacharse
+    const j = Object.assign({}, I.joy);
+    if (MG.scene.current === 'fight' && j.up) { j.jump = true; j.up = false; }
+    for (const a of ACTIONS) I.down[a] = !!(I.kb[a] || I.kbHit[a] || I.touch[a] || I.pad[a] || j[a]);
     I.kbHit = {};
     if (I.autoFire && MG.scene.current === 'fight') I.down.shoot = true;
   },
-  clear() { I.kb = {}; I.kbHit = {}; I.touch = {}; I.down = {}; I.prev = {}; }
+  clear() { I.kb = {}; I.kbHit = {}; I.touch = {}; I.joy = {}; I.down = {}; I.prev = {}; }
 };
 addEventListener('keydown', e => {
   if (!MG.isOpen) return;
@@ -255,11 +258,8 @@ addEventListener('blur', () => { I.kb = {}; });
 function buildTouch(root) {
   const t = document.createElement('div'); t.id = 'mg-touch';
   t.innerHTML = `
-    <div class="mg-pad">
-      <button data-a="up" class="mg-b mg-up" aria-label="Arriba">▲</button>
-      <button data-a="left" class="mg-b mg-left" aria-label="Izquierda">◀</button>
-      <button data-a="right" class="mg-b mg-right" aria-label="Derecha">▶</button>
-      <button data-a="down" class="mg-b mg-down" aria-label="Abajo">▼</button>
+    <div class="mg-pad mg-joy" aria-label="Control de movimiento">
+      <div class="mg-joy-base"><div class="mg-joy-knob"></div></div>
     </div>
     <div class="mg-acts">
       <button data-a="ex" class="mg-b mg-ex">EX</button>
@@ -273,6 +273,7 @@ function buildTouch(root) {
   root.appendChild(t);
   const active = new Map();   // pointerId -> acción
   const setFrom = () => { I.touch = {}; active.forEach(a => { I.touch[a] = true; }); };
+  buildJoystick(t.querySelector('.mg-joy'));
   const actAt = (x, y) => { const el = document.elementFromPoint(x, y); const b = el && el.closest && el.closest('[data-a]'); return b ? b.dataset.a : null; };
   t.addEventListener('pointerdown', e => {
     const mute = e.target.closest('[data-mute]');
@@ -297,6 +298,56 @@ function buildTouch(root) {
     MG.pointer = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H, t: performance.now() };
     I.touch.confirm = true; setTimeout(() => { I.touch.confirm = false; }, 90);
   });
+}
+
+/* V8.1 · joystick de 8 direcciones (como Brawl Stars): donde pones el dedo dentro de la zona
+   aparece el control; arrastrar entre dos flechas da la diagonal. */
+function buildJoystick(zone) {
+  const base = zone.querySelector('.mg-joy-base'), knob = zone.querySelector('.mg-joy-knob');
+  let id = null, cx = 0, cy = 0;
+  const R = () => base.offsetWidth / 2 || 60;
+  const reset = () => {
+    id = null; I.joy = {}; zone.classList.remove('on');
+    base.style.left = base.style.top = ''; knob.style.transform = '';
+  };
+  const move = (x, y) => {
+    let dx = x - cx, dy = y - cy; const d = Math.hypot(dx, dy), r = R();
+    if (d > r) { dx = dx / d * r; dy = dy / d * r; }
+    knob.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
+    const j = {};
+    if (d > r * .3) {
+      // 8 sectores de 45°: cada eje se activa si el dedo está a menos de 67,5° de él
+      const a = Math.atan2(dy, dx), c = Math.cos(a), s = Math.sin(a), k = Math.sin(Math.PI / 8);
+      if (c > k) j.right = true; else if (c < -k) j.left = true;
+      if (s > k) j.down = true; else if (s < -k) j.up = true;
+    }
+    I.joy = j;
+  };
+  zone.addEventListener('pointerdown', e => {
+    if (id !== null) return;
+    e.preventDefault(); e.stopPropagation();
+    id = e.pointerId; I.lastDevice = 'touch';
+    try { zone.setPointerCapture(id); } catch (_) {}
+    const zr = zone.getBoundingClientRect(), r = R();
+    // el control aparece bajo el dedo (sin salirse de la zona)
+    cx = MG.clamp(e.clientX, zr.left + r, zr.right - r); cy = MG.clamp(e.clientY, zr.top + r, zr.bottom - r);
+    base.style.left = (cx - zr.left - r) + 'px'; base.style.top = (cy - zr.top - r) + 'px';
+    zone.classList.add('on'); move(e.clientX, e.clientY);
+  });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === id) { e.preventDefault(); move(e.clientX, e.clientY); } });
+  // un toque corto sin arrastrar en la zona cuenta como toque normal (menús, caminar tocando el mapa)
+  let t0 = 0, x0 = 0, y0 = 0;
+  zone.addEventListener('pointerdown', e => { t0 = performance.now(); x0 = e.clientX; y0 = e.clientY; }, true);
+  const end = e => {
+    if (e.pointerId !== id) return;
+    if (e.type === 'pointerup' && performance.now() - t0 < 260 && Math.hypot(e.clientX - x0, e.clientY - y0) < 12 && canvas) {
+      const r = canvas.getBoundingClientRect();
+      MG.pointer = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H, t: performance.now() };
+      I.touch.confirm = true; setTimeout(() => { I.touch.confirm = false; }, 90);
+    }
+    reset();
+  };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
 }
 
 /* ============================ escenas ============================ */
@@ -365,7 +416,9 @@ function draw() {
 }
 function fit() {
   if (!canvas) return;
-  const vw = innerWidth, vh = innerHeight, k = Math.min(vw / W, vh / H);
+  const vv = window.visualViewport;
+  const vw = document.documentElement.clientWidth || innerWidth, vh = (vv && vv.scale === 1 ? vv.height : 0) || innerHeight;
+  const k = Math.min(vw / W, vh / H);
   canvas.style.width = Math.floor(W * k) + 'px'; canvas.style.height = Math.floor(H * k) + 'px';
   const dpr = Math.min(devicePixelRatio || 1, 2), q = Math.min(1, (W * k * dpr) / W);
   // resolución interna: 1280×720 (o menos en pantallas chicas para ir fluido)
@@ -373,7 +426,41 @@ function fit() {
   if (canvas.width !== Math.round(W * scale)) { canvas.width = Math.round(W * scale); canvas.height = Math.round(H * scale); }
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   root.classList.toggle('mg-portrait', vh > vw);
+  if (vh <= vw) root.classList.remove('mg-force');     // al volver a horizontal se olvida el "jugar igual en vertical"
 }
+// V8.1 · al girar, iOS cambia el tamaño en varios pasos: se reajusta varias veces hasta que se asienta
+let fitTimers = [];
+function refit() {
+  fitTimers.forEach(clearTimeout);
+  noZoom.reset();
+  fit(); fitTimers = [60, 200, 450, 900].map(ms => setTimeout(fit, ms));
+}
+// V8.1 · sin zoom por doble toque ni pellizco mientras el juego está abierto
+const noZoom = {
+  meta: null, prev: '',
+  on() {
+    this.meta = document.querySelector('meta[name="viewport"]');
+    if (this.meta) { this.prev = this.meta.getAttribute('content'); this.reset(); }
+    document.addEventListener('dblclick', this.stop, { passive: false, capture: true });
+    document.addEventListener('gesturestart', this.stop, { passive: false, capture: true });
+    document.addEventListener('touchend', this.dbl, { passive: false, capture: true });
+  },
+  // reescribir el viewport devuelve el zoom a 1 si ya se había hecho
+  reset() { if (this.meta) this.meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover'); },
+  off() {
+    if (this.meta && this.prev) this.meta.setAttribute('content', this.prev);
+    document.removeEventListener('dblclick', this.stop, true);
+    document.removeEventListener('gesturestart', this.stop, true);
+    document.removeEventListener('touchend', this.dbl, true);
+  },
+  stop(e) { e.preventDefault(); },
+  lastT: 0,
+  dbl(e) {
+    const now = e.timeStamp || performance.now();
+    if (now - noZoom.lastT < 320 && e.touches.length === 0 && !(e.target.closest && e.target.closest('input,textarea,select'))) e.preventDefault();
+    noZoom.lastT = now;
+  }
+};
 
 /* ============================ abrir / cerrar ============================ */
 MG.isOpen = false;
@@ -391,7 +478,10 @@ MG.open = function (startScene, params) {
   root.querySelector('.mg-rotate').addEventListener('pointerdown', () => root.classList.add('mg-force'));
   buildTouch(root);
   if (!FX.grain.length) FX.build();
-  addEventListener('resize', fit); fit();
+  noZoom.on();
+  addEventListener('resize', refit); addEventListener('orientationchange', refit);
+  if (window.visualViewport) visualViewport.addEventListener('resize', refit);
+  refit();
   last = 0; acc = 0; paused = false;
   if (MG.audio && MG.audio.unlock) MG.audio.unlock();
   try { if (window.MODO_JUEGO && MODO_JUEGO.aplicarMute) MODO_JUEGO.aplicarMute(); } catch (e) {}
@@ -413,7 +503,10 @@ MG.close = function (opts) {
   MG.isOpen = false; cancelAnimationFrame(raf);
   if (MG.audio && MG.audio.stop && !(opts && opts.keepMusic)) MG.audio.stop(.8);
   if (I.lastDevice !== 'kb') swallowGhostClick();
-  removeEventListener('resize', fit); document.removeEventListener('visibilitychange', onVis);
+  removeEventListener('resize', refit); removeEventListener('orientationchange', refit);
+  if (window.visualViewport) visualViewport.removeEventListener('resize', refit);
+  fitTimers.forEach(clearTimeout); noZoom.off();
+  document.removeEventListener('visibilitychange', onVis);
   root && root.remove(); root = null; document.body.classList.remove('mg-open');
   MG.scene.current = null; I.clear();
   if (!(opts && opts.toTown) && window.App && App.refresh) App.refresh();
@@ -892,13 +985,17 @@ const css = document.createElement('style');
 css.textContent = `
 @import url('https://fonts.googleapis.com/css2?family=Rye&family=Lilita+One&display=swap');
 body.mg-open{overflow:hidden}
-#mg-root{position:fixed;inset:0;z-index:99999;background:#0b0704;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
+#mg-root{position:fixed;inset:0;height:100vh;height:100dvh;z-index:99999;background:#0b0704;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none}
 #mg-canvas{display:block;image-rendering:auto;box-shadow:0 0 0 2px #000}
 #mg-touch{position:absolute;inset:0;pointer-events:none}
 #mg-touch .mg-b{pointer-events:auto;position:absolute;border:3px solid #1b120a;background:rgba(243,229,200,.8);color:#1b120a;font:16px 'Lilita One',sans-serif;border-radius:50%;width:64px;height:64px;display:flex;align-items:center;justify-content:center;touch-action:none;box-shadow:0 3px 0 #1b120a}
 #mg-touch .mg-b:active{transform:translateY(2px);box-shadow:0 1px 0 #1b120a}
-.mg-pad{position:absolute;left:18px;bottom:18px;width:200px;height:200px}
-.mg-up{left:68px;top:0}.mg-down{left:68px;bottom:0}.mg-left{left:0;top:68px}.mg-right{right:0;top:68px}
+.mg-pad{position:absolute;left:0;bottom:0;width:42%;height:62%;pointer-events:auto;touch-action:none}
+.mg-joy-base{position:absolute;left:28px;bottom:28px;width:140px;height:140px;border-radius:50%;background:rgba(243,229,200,.22);border:3px solid rgba(27,18,10,.55);opacity:.7;pointer-events:none}
+.mg-joy-base::before{content:'▲\\A▼';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;line-height:100px;padding:0;color:rgba(27,18,10,.55);font:14px sans-serif;white-space:pre}
+.mg-joy-base::after{content:'◀                   ▶';position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);display:flex;justify-content:space-between;padding:0 8px;color:rgba(27,18,10,.55);font:14px sans-serif;white-space:pre}
+.mg-joy-knob{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(243,229,200,.9);border:3px solid #1b120a;box-shadow:0 3px 0 #1b120a}
+.mg-joy.on .mg-joy-base{opacity:1}
 .mg-acts{position:absolute;right:18px;bottom:18px;width:220px;height:200px}
 .mg-jump{right:0;bottom:30px;width:84px!important;height:84px!important;background:rgba(255,95,162,.85)!important}
 .mg-shoot{right:96px;bottom:0;width:78px!important;height:78px!important;font-size:13px!important}
@@ -915,6 +1012,11 @@ body.mg-open{overflow:hidden}
 #mg-root[data-scene="title"] .mg-pad, #mg-root[data-scene="title"] .mg-acts,
 #mg-root[data-scene="results"] .mg-pad, #mg-root[data-scene="results"] .mg-acts{display:none}
 #mg-root:not([data-scene="fight"]) .mg-mute{right:72px}
+/* V8.1 · en la pelea el salto va en el joystick (arriba): a la derecha quedan solo DISPARO grande y DASH (pedido de Josué, 15-dic-2026) */
+#mg-root[data-scene="fight"] .mg-jump, #mg-root[data-scene="fight"] .mg-ex{display:none}
+#mg-root[data-scene="fight"] .mg-shoot{right:0;bottom:20px;width:96px!important;height:96px!important;font-size:14px!important;background:rgba(232,90,60,.85)!important}
+#mg-root[data-scene="fight"] .mg-dash{right:110px;bottom:8px;width:70px;height:70px;background:rgba(110,170,230,.85)}
+#mg-root[data-scene="fight"] .mg-ex{right:14px;bottom:130px}
 @media (hover:hover) and (pointer:fine){#mg-touch{display:none}}
 .mg-rotate{display:none;position:absolute;inset:0;align-items:center;justify-content:center;text-align:center;color:#f3e5c8;font:22px 'Lilita One',sans-serif;background:rgba(11,7,4,.92);z-index:2;padding:30px}
 #mg-root.mg-portrait .mg-rotate{display:flex}
@@ -923,8 +1025,9 @@ body.mg-open{overflow:hidden}
 #mg-touch .mg-b{opacity:.62}
 @media (max-height:500px){
   #mg-touch .mg-b{width:50px;height:50px;font-size:13px}
-  .mg-pad{left:10px;bottom:8px;width:156px;height:156px}
-  .mg-up{left:53px;top:0}.mg-down{left:53px;bottom:0}.mg-left{left:0;top:53px}.mg-right{right:0;top:53px}
+  .mg-joy-base{width:116px;height:116px;left:18px;bottom:14px}
+  .mg-joy-knob{width:50px;height:50px;margin:-25px 0 0 -25px}
+  .mg-joy-base::before{line-height:80px}
   .mg-acts{right:10px;bottom:8px;width:180px;height:160px}
   .mg-jump{width:66px!important;height:66px!important;bottom:22px}
   .mg-shoot{right:74px;width:60px!important;height:60px!important;font-size:11px!important}
@@ -932,6 +1035,9 @@ body.mg-open{overflow:hidden}
   #mg-touch .mg-pause{width:40px;height:40px}#mg-touch .mg-auto{width:56px;height:40px;right:64px}
   #mg-touch .mg-mute{width:40px;height:40px;right:128px}
   #mg-root:not([data-scene="fight"]) #mg-touch .mg-mute{right:64px}
+  #mg-root[data-scene="fight"] .mg-shoot{width:78px!important;height:78px!important;bottom:14px}
+  #mg-root[data-scene="fight"] .mg-dash{right:98px;bottom:4px;width:58px;height:58px}
+  #mg-root[data-scene="fight"] .mg-ex{right:10px;bottom:104px}
 }
 `;
 document.head.appendChild(css);
